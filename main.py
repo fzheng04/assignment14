@@ -263,12 +263,24 @@ def get_current_user(
     return user
 
 @app.get("/calculations", response_model=list[CalculationRead])
-def browse_calculations(db: Session = Depends(get_db)):
-    return db.query(Calculation).order_by(Calculation.id).all()
+def browse_calculations(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return db.query(Calculation).filter(
+        Calculation.user_id == current_user.id
+    ).order_by(Calculation.id).all()
 
 @app.get("/calculations/{id}", response_model=CalculationRead)
-def read_calculation(id: int, db: Session = Depends(get_db)):
-    calculation = db.get(Calculation, id)
+def read_calculation(
+    id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    calculation = db.query(Calculation).filter(
+        Calculation.id == id,
+        Calculation.user_id == current_user.id
+    ).first()
 
     if calculation is None:
         raise HTTPException(
@@ -277,14 +289,15 @@ def read_calculation(id: int, db: Session = Depends(get_db)):
         )
 
     return calculation
-
-
 @app.post("/calculations", response_model=CalculationRead, status_code=201)
 def add_calculation(
     data: CalculationCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     calculation = CalculationFactory.create(data)
+
+    calculation.user_id = current_user.id
 
     db.add(calculation)
     db.commit()
@@ -297,8 +310,12 @@ def edit_calculation(
     id: int,
     data: CalculationCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    calculation = db.get(Calculation, id)
+    calculation = db.query(Calculation).filter(
+        Calculation.id == id,
+        Calculation.user_id == current_user.id
+    ).first()
 
     if calculation is None:
         raise HTTPException(
@@ -318,12 +335,17 @@ def edit_calculation(
 
     return calculation
 
+
 @app.delete("/calculations/{id}", status_code=204)
 def delete_calculation(
     id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    calculation = db.get(Calculation, id)
+    calculation = db.query(Calculation).filter(
+        Calculation.id == id,
+        Calculation.user_id == current_user.id
+    ).first()
 
     if calculation is None:
         raise HTTPException(
@@ -335,6 +357,9 @@ def delete_calculation(
     db.commit()
 
     return Response(status_code=204)
+
+
+    
 @app.get("/health")
 def health_check():
     return {"status": "healthy"}

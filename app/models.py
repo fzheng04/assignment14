@@ -1,6 +1,6 @@
 
-from sqlalchemy import Column, Integer, String, Float, DateTime, func
-
+from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey, func
+from sqlalchemy.orm import relationship
 from app.database import Base
 
 
@@ -37,7 +37,11 @@ class User(Base):
         server_default=func.now(),
         nullable=False,
     )
-
+    calculations = relationship(
+        "Calculation",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
 
 
 class Calculation(Base):
@@ -45,12 +49,23 @@ class Calculation(Base):
 
     id = Column(Integer, primary_key=True, index=True)
 
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id"),
+        nullable=False,
+        index=True,
+    )
+
     a = Column(Float, nullable=False)
     b = Column(Float, nullable=False)
 
     type = Column(String(20), nullable=False)
-
     result = Column(Float, nullable=True)
+
+    user = relationship(
+        "User",
+        back_populates="calculations",
+    )
 
     def __repr__(self):
         return (
