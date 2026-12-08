@@ -2,21 +2,32 @@
 import pytest
 from pydantic import ValidationError
 from sqlalchemy import select
-
-from app.database import SessionLocal
+from uuid import uuid4
 from app.models import Calculation
 from app.schemas import CalculationCreate, CalculationRead
 from app.calculation_factory import CalculationFactory
 
+@pytest.fixture
+def db_session(client_and_db):
+    _, db = client_and_db
+    return db
+
 
 @pytest.fixture
-def db_session():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
+def user_id(client_and_db):
+    client, _ = client_and_db
 
+    suffix = uuid4().hex[:10]
+
+    response = client.post("/register", json={
+        "username": f"user_{suffix}",
+        "email": f"{suffix}@example.com",
+        "password": "SecurePassword123!",
+    })
+
+    assert response.status_code == 201
+
+    return response.json()["id"]
 
 @pytest.mark.parametrize(
     "operation,a,b,expected",
@@ -28,10 +39,11 @@ def db_session():
     ],
 )
 def test_save_and_retrieve_calculation(
-    db_session, operation, a, b, expected
+    db_session, user_id, operation, a, b, expected
 ):
     data = CalculationCreate(a=a, b=b, type=operation)
     calculation = CalculationFactory.create(data)
+    calculation.user_id = user_id
 
     record_id = None
 
