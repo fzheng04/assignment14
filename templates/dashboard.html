@@ -1,0 +1,397 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calculation Dashboard</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1000px;
+            margin: 40px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+
+        section {
+            background: white;
+            padding: 20px;
+            margin-bottom: 20px;
+            border-radius: 8px;
+        }
+
+        input, select, button {
+            padding: 10px;
+            margin: 5px;
+        }
+
+        button {
+            cursor: pointer;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th, td {
+            padding: 12px;
+            border-bottom: 1px solid #ddd;
+            text-align: center;
+        }
+
+        th {
+            background: #eeeeee;
+        }
+
+        #message {
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>Calculation Dashboard</h1>
+
+    <p id="user-info"></p>
+    <button id="logout" onclick="logout()">Logout</button>
+
+    <section>
+        <h2 id="form-title">Add Calculation</h2>
+
+        <form id="calculation-form" novalidate>
+
+            <input type="hidden" id="calculation-id">
+
+            <label for="a">First Number</label>
+            <input type="number" id="a" step="any" required>
+
+            <label for="b">Second Number</label>
+            <input type="number" id="b" step="any" required>
+
+            <label for="type">Operation</label>
+            <select id="type">
+                <option value="add">Add</option>
+                <option value="subtract">Subtract</option>
+                <option value="multiply">Multiply</option>
+                <option value="divide">Divide</option>
+            </select>
+
+            <button type="submit" id="save-button">
+                Add Calculation
+            </button>
+
+            <button type="button" onclick="resetForm()">
+                Cancel
+            </button>
+
+        </form>
+
+        <p id="message" role="status"></p>
+    </section>
+
+    <section>
+        <h2>Calculation History</h2>
+
+        <button onclick="browseCalculations()">Refresh</button>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>First Number</th>
+                    <th>Operation</th>
+                    <th>Second Number</th>
+                    <th>Result</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+
+            <tbody id="calculation-list"></tbody>
+        </table>
+    </section>
+
+    <section>
+        <h2>Calculation Details</h2>
+        <p id="calculation-details">
+            Select a calculation to view its details.
+        </p>
+    </section>
+
+    <script>
+        const token = localStorage.getItem("access_token");
+
+        const form = document.getElementById("calculation-form");
+        const message = document.getElementById("message");
+
+        function logout() {
+            localStorage.removeItem("access_token");
+            window.location.href = "/login";
+        }
+
+        function showMessage(text, success = false) {
+            message.textContent = text;
+            message.style.color = success ? "green" : "red";
+        }
+
+        async function apiRequest(url, method = "GET", body = null) {
+            const options = {
+                method: method,
+                headers: {
+                    "Authorization": "Bearer " + token,
+                    "Content-Type": "application/json"
+                }
+            };
+
+            if (body !== null) {
+                options.body = JSON.stringify(body);
+            }
+
+            const response = await fetch(url, options);
+
+            if (response.status === 401) {
+                logout();
+                throw new Error("Authentication required.");
+            }
+
+            if (response.status === 204) {
+                return null;
+            }
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.error || "Request failed.");
+            }
+
+            return data;
+        }
+
+        // Verify the logged-in user
+        async function loadUser() {
+            const user = await apiRequest("/me");
+
+            document.getElementById("user-info").textContent =
+                "Welcome, " + user.username;
+        }
+
+        // BROWSE
+        async function browseCalculations() {
+            try {
+                const calculations = await apiRequest("/calculations");
+
+                const list = document.getElementById("calculation-list");
+                list.replaceChildren();
+
+                for (const calculation of calculations) {
+                    const row = document.createElement("tr");
+
+                    const values = [
+                        calculation.id,
+                        calculation.a,
+                        calculation.type,
+                        calculation.b,
+                        calculation.result
+                    ];
+
+                    for (const value of values) {
+                        const cell = row.insertCell();
+                        cell.textContent = value;
+                    }
+
+                    const actions = row.insertCell();
+
+                    const viewButton = document.createElement("button");
+                    viewButton.textContent = "View";
+                    viewButton.onclick = () =>
+                        readCalculation(calculation.id);
+
+                    const editButton = document.createElement("button");
+                    editButton.textContent = "Edit";
+                    editButton.onclick = () =>
+                        editCalculation(calculation.id);
+
+                    const deleteButton = document.createElement("button");
+                    deleteButton.textContent = "Delete";
+                    deleteButton.onclick = () =>
+                        deleteCalculation(calculation.id);
+
+                    actions.append(viewButton, editButton, deleteButton);
+                    list.appendChild(row);
+                }
+            } catch (error) {
+                showMessage(error.message);
+            }
+        }
+
+        // READ
+        async function readCalculation(id) {
+            try {
+                const calculation = await apiRequest(
+                    `/calculations/${id}`
+                );
+
+                document.getElementById("calculation-details")
+                    .textContent =
+                    `ID: ${calculation.id} |
+                     First Number: ${calculation.a} |
+                     Operation: ${calculation.type} |
+                     Second Number: ${calculation.b} |
+                     Result: ${calculation.result}`;
+
+            } catch (error) {
+                showMessage(error.message);
+            }
+        }
+
+        // EDIT: Load existing calculation into the form
+        async function editCalculation(id) {
+            try {
+                const calculation = await apiRequest(
+                    `/calculations/${id}`
+                );
+
+                document.getElementById("calculation-id").value =
+                    calculation.id;
+
+                document.getElementById("a").value = calculation.a;
+                document.getElementById("b").value = calculation.b;
+                document.getElementById("type").value = calculation.type;
+
+                document.getElementById("form-title").textContent =
+                    "Edit Calculation";
+
+                document.getElementById("save-button").textContent =
+                    "Update Calculation";
+
+                message.textContent = "";
+
+            } catch (error) {
+                showMessage(error.message);
+            }
+        }
+
+        // ADD and EDIT
+        form.addEventListener("submit", async function(event) {
+            event.preventDefault();
+
+            const id = document.getElementById("calculation-id").value;
+
+            const aInput = document.getElementById("a").value;
+            const bInput = document.getElementById("b").value;
+
+            const a = Number(aInput);
+            const b = Number(bInput);
+            const type = document.getElementById("type").value;
+
+            // Client-side validation
+            if (
+                aInput.trim() === "" ||
+                bInput.trim() === "" ||
+                !Number.isFinite(a) ||
+                !Number.isFinite(b)
+            ) {
+                showMessage("Please enter two valid numbers.");
+                return;
+            }
+
+            const operations = [
+                "add", "subtract", "multiply", "divide"
+            ];
+
+            if (!operations.includes(type)) {
+                showMessage("Invalid operation.");
+                return;
+            }
+
+            if (type === "divide" && b === 0) {
+                showMessage("Cannot divide by zero.");
+                return;
+            }
+
+            try {
+                const payload = { a, b, type };
+
+                if (id) {
+                    await apiRequest(
+                        `/calculations/${id}`,
+                        "PUT",
+                        payload
+                    );
+
+                    showMessage("Calculation updated successfully!", true);
+
+                } else {
+                    await apiRequest(
+                        "/calculations",
+                        "POST",
+                        payload
+                    );
+
+                    showMessage("Calculation added successfully!", true);
+                }
+
+                resetForm();
+                await browseCalculations();
+
+            } catch (error) {
+                showMessage(error.message);
+            }
+        });
+
+        // DELETE
+        async function deleteCalculation(id) {
+            try {
+                await apiRequest(`/calculations/${id}`, "DELETE");
+
+                if (document.getElementById("calculation-id").value === String(id)) {
+                    resetForm();
+                }
+
+                document.getElementById("calculation-details")
+                    .textContent = "Select a calculation to view its details.";
+
+                showMessage("Calculation deleted successfully!", true);
+
+                await browseCalculations();
+
+            } catch (error) {
+                showMessage(error.message);
+            }
+        }
+
+        function resetForm() {
+            form.reset();
+
+            document.getElementById("calculation-id").value = "";
+
+            document.getElementById("form-title").textContent =
+                "Add Calculation";
+
+            document.getElementById("save-button").textContent =
+                "Add Calculation";
+        }
+
+        async function initialize() {
+            if (!token) {
+                logout();
+                return;
+            }
+
+            try {
+                await loadUser();
+                await browseCalculations();
+            } catch (error) {
+                showMessage(error.message);
+            }
+        }
+
+        initialize();
+
+    </script>
+
+</body>
+</html>
