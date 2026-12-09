@@ -35,7 +35,7 @@ def authenticated_client_and_db(client_and_db):
 
     return client, db
 
-    
+
 def create_calculation(client):
     response = client.post("/calculations", json={
         "a": 10,
@@ -195,3 +195,95 @@ def test_invalid_update(authenticated_client_and_db):
     )
 
     assert response.json() == data
+
+
+
+@pytest.mark.parametrize("method,url", [
+    ("GET", "/calculations"),
+    ("GET", "/calculations/1"),
+    ("POST", "/calculations"),
+    ("PUT", "/calculations/1"),
+    ("DELETE", "/calculations/1"),
+])
+def test_unauthorized_access(client_and_db, method, url):
+    client, _ = client_and_db
+
+    response = client.request(
+        method,
+        url,
+        json={"a": 10, "b": 5, "type": "add"},
+    )
+
+    assert response.status_code == 401
+
+
+def test_invalid_token(client_and_db):
+    client, _ = client_and_db
+
+    response = client.get(
+        "/calculations",
+        headers={"Authorization": "Bearer invalid-token"},
+    )
+
+    assert response.status_code == 401
+
+
+
+def test_user_calculation_isolation(client_and_db):
+    client, _ = client_and_db
+
+    user1_headers = register_and_login(client)
+    user2_headers = register_and_login(client)
+
+    response = client.post(
+        "/calculations",
+        json={"a": 10, "b": 5, "type": "add"},
+        headers=user1_headers,
+    )
+
+    assert response.status_code == 201
+
+    calculation_id = response.json()["id"]
+
+    # User 2 cannot browse User 1's calculations
+    response = client.get(
+        "/calculations",
+        headers=user2_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+    # User 2 cannot read User 1's calculation
+    response = client.get(
+        f"/calculations/{calculation_id}",
+        headers=user2_headers,
+    )
+
+    assert response.status_code == 404
+
+    # User 2 cannot edit User 1's calculation
+    response = client.put(
+        f"/calculations/{calculation_id}",
+        json={"a": 20, "b": 5, "type": "multiply"},
+        headers=user2_headers,
+    )
+
+    assert response.status_code == 404
+
+    # User 2 cannot delete User 1's calculation
+    response = client.delete(
+        f"/calculations/{calculation_id}",
+        headers=user2_headers,
+    )
+
+    assert response.status_code == 404
+
+    # User 1 can still access their calculation
+    response = client.get(
+        f"/calculations/{calculation_id}",
+        headers=user1_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["result"] == 15
