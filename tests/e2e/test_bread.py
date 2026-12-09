@@ -186,3 +186,159 @@ def test_delete_calculation(page, fastapi_server):
 
     assert response.status == 200
     assert response.json() == []
+
+
+
+    
+@pytest.mark.e2e
+def test_empty_inputs(page, fastapi_server):
+    login(page)
+
+    page.click("#save-button")
+
+    expect(page.locator("#message")).to_have_text(
+        "Please enter two valid numbers."
+    )
+
+    expect(
+        page.locator("#calculation-list tr")
+    ).to_have_count(0)
+
+
+@pytest.mark.e2e
+def test_division_by_zero(page, fastapi_server):
+    login(page)
+
+    page.fill("#a", "10")
+    page.fill("#b", "0")
+    page.select_option("#type", "divide")
+
+    page.click("#save-button")
+
+    expect(page.locator("#message")).to_have_text(
+        "Cannot divide by zero."
+    )
+
+    expect(
+        page.locator("#calculation-list tr")
+    ).to_have_count(0)
+
+@pytest.mark.e2e
+def test_invalid_operation(page, fastapi_server):
+    login(page)
+
+    page.fill("#a", "10")
+    page.fill("#b", "5")
+
+    page.evaluate("""
+        const select = document.getElementById("type");
+        const option = document.createElement("option");
+
+        option.value = "invalid";
+        option.textContent = "Invalid";
+
+        select.appendChild(option);
+        select.value = "invalid";
+    """)
+
+    page.click("#save-button")
+
+    expect(page.locator("#message")).to_have_text(
+        "Invalid operation."
+    )
+
+    expect(
+        page.locator("#calculation-list tr")
+    ).to_have_count(0)
+
+
+@pytest.mark.e2e
+def test_unauthorized_dashboard(page, fastapi_server):
+    page.goto(f"{BASE_URL}/dashboard")
+
+    expect(page).to_have_url(f"{BASE_URL}/login")
+
+
+@pytest.mark.e2e
+def test_invalid_jwt(page, fastapi_server):
+    page.goto(f"{BASE_URL}/login")
+
+    page.evaluate("""
+        localStorage.setItem(
+            "access_token", "invalid-token"
+        )
+    """)
+
+    page.goto(f"{BASE_URL}/dashboard")
+
+    expect(page).to_have_url(f"{BASE_URL}/login")
+
+    assert page.evaluate(
+        "localStorage.getItem('access_token')"
+    ) is None
+
+
+@pytest.mark.e2e
+def test_logout(page, fastapi_server):
+    login(page)
+
+    page.click("#logout")
+
+    expect(page).to_have_url(f"{BASE_URL}/login")
+
+    assert page.evaluate(
+        "localStorage.getItem('access_token')"
+    ) is None
+
+    page.goto(f"{BASE_URL}/dashboard")
+
+    expect(page).to_have_url(f"{BASE_URL}/login")
+
+
+@pytest.mark.e2e
+def test_user_isolation(page, fastapi_server):
+    login(page)
+
+    add_calculation(page)
+
+    page.click("#logout")
+
+    login(page)
+
+    expect(
+        page.locator("#calculation-list tr")
+    ).to_have_count(0)
+
+    token = page.evaluate(
+        "localStorage.getItem('access_token')"
+    )
+
+    response = page.request.get(
+        f"{BASE_URL}/calculations",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status == 200
+    assert response.json() == []
+
+
+@pytest.mark.e2e
+def test_server_error(page, fastapi_server):
+    login(page)
+
+    page.route(
+        "**/calculations",
+        lambda route: route.fulfill(
+            status=500,
+            content_type="application/json",
+            body='{"error": "Internal Server Error"}',
+        ),
+    )
+
+    page.fill("#a", "10")
+    page.fill("#b", "5")
+    page.click("#save-button")
+
+    expect(page.locator("#message")).to_have_text(
+        "Internal Server Error"
+    )
