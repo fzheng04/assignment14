@@ -23,6 +23,11 @@
 
     <p id="message" role="status"></p>
     <p id="user-info"></p>
+    <p>
+        <a href="/dashboard" id="dashboard-link" hidden>
+            Go to Calculation Dashboard
+        </a>
+    </p>
 
     <p>Don't have an account? <a href="/register">Register</a></p>
 
@@ -85,7 +90,9 @@
                     message.textContent = "Login successful!";
                     userInfo.textContent = "Welcome, " + user.username;
                     form.reset();
-                } else {
+
+                    document.getElementById("dashboard-link").hidden = false;
+                }else {
                     localStorage.removeItem("access_token");
                     message.textContent = "Authentication failed.";
                 }
